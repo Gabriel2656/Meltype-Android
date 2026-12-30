@@ -48,3 +48,6 @@ docs/CURRENT_STATE.md
 docs/MIGRATION_AUDIT.md
 docs/BASELINE_NORMAL_STATE.md
 .yomiyasu/
+
+# Raytap launcher icon PNG is generated from raytap-icon.png.b64 (see docs/RAYTAP.md)
+android/Meltype.Android/Resources/drawable-nodpi/ic_raytap_launcher.png

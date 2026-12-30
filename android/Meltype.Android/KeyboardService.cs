@@ -18,7 +18,7 @@ using Meltype.Config;
 
 namespace Meltype.Mobile;
 
-[Service(Label = "Meltype Android", Permission = "android.permission.BIND_INPUT_METHOD", Exported = true)]
+[Service(Label = "Raytap", Permission = "android.permission.BIND_INPUT_METHOD", Exported = true)]
 [IntentFilter(new[] { "android.view.InputMethod" })]
 [MetaData("android.view.im", Resource = "@xml/input_method")]
 public sealed partial class KeyboardService : InputMethodService

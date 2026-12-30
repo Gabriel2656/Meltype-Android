@@ -54,11 +54,11 @@ def capture_final_state():
 atexit.register(capture_final_state)
 
 
-package = "jp.aonesenbongi.meltype"
+package = "jp.gabriel2656.raytap"
 activity = package + "/" + package + ".MainActivity"
 methods = [line.strip() for line in adb("shell", "ime", "list", "-a", "-s").splitlines()]
 method = next((line for line in methods if line.startswith(package + "/")), None)
-assert method, f"Installed Meltype IME is missing: {methods}"
+assert method, f"Installed Raytap IME is missing: {methods}"
 adb("shell", "am", "force-stop", package)
 adb("shell", "ime", "enable", method)
 adb("shell", "ime", "set", method)
@@ -68,8 +68,8 @@ adb("shell", "input", "keyevent", "82")
 adb("shell", "am", "start", "-n", activity)
 time.sleep(2)
 capture("android-setup.png")
-find("content-desc", "Meltypeのアイコン")
-assert adb("shell", "settings", "get", "secure", "default_input_method") == method, "Meltype is not the selected input method"
+find("content-desc", "Raytapのアイコン")
+assert adb("shell", "settings", "get", "secure", "default_input_method") == method, "Raytap is not the selected input method"
 editor_id = package + ":id/test_editor"
 tap(find("resource-id", editor_id))
 find("content-desc", "英語専用モードに切り替える")
@@ -127,7 +127,7 @@ tap(find("content-desc", "空白・変換"))
 tap(find("content-desc", "候補 0"))
 assert find("resource-id", editor_id).get("text") == "我々は宇宙人だ", "Partial confirmation lost editor text"
 assert not any(node.get("content-desc") == "未確定文字" for node in tree().iter("node")), "Duplicate preedit row remains"
-assert not any("Meltype ·" in node.get("text", "") for node in tree().iter("node")), "Status header remains"
+assert not any("Raytap ·" in node.get("text", "") for node in tree().iter("node")), "Status header remains"
 assert not any(node.get("content-desc") == "キーボードを閉じる" for node in tree().iter("node")), "Hide button consumes candidate space"
 capture("android-partial-confirm.png")
 tap(find("content-desc", "数字・記号と英字配列を切り替える"))

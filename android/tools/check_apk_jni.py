@@ -37,7 +37,7 @@ def check(apk, registration="marshal"):
     with zipfile.ZipFile(apk) as archive:
         if registration == "dynamic":
             dex = b"".join(archive.read(n) for n in archive.namelist() if n.startswith("classes") and n.endswith(".dex"))
-            required = [b"Lmono/android/Runtime;", b"jp/aonesenbongi/meltype/MainActivity",
+            required = [b"Lmono/android/Runtime;", b"jp/gabriel2656/raytap/MainActivity",
                         b"crc64cc9ac1f257f62241/KeyboardService", b"n_onCreate:(Landroid/os/Bundle;)V",
                         b"n_onResume:()V", b"n_onCreateInputView:()Landroid/view/View;"]
             missing = [s.decode() for s in required if s not in dex]
@@ -51,8 +51,8 @@ def check(apk, registration="marshal"):
                 continue
             symbols = exported_symbols(archive.read(f'lib/{abi}/libxamarin-app.so'))
             required = (
-                'Java_jp_aonesenbongi_meltype_MainActivity_n_1onCreate',
-                'Java_jp_aonesenbongi_meltype_MainActivity_n_1onResume',
+                'Java_jp_gabriel2656_raytap_MainActivity_n_1onCreate',
+                'Java_jp_gabriel2656_raytap_MainActivity_n_1onResume',
                 'Java_crc64cc9ac1f257f62241_KeyboardService_n_1onCreate',
                 'Java_crc64cc9ac1f257f62241_KeyboardService_n_1onCreateInputView',
             )

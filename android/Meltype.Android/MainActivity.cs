@@ -18,7 +18,7 @@ using System.Text;
 
 namespace Meltype.Mobile;
 
-[Activity(Name = "jp.aonesenbongi.meltype.MainActivity", Label = "Meltype", MainLauncher = true, Exported = true)]
+[Activity(Name = "jp.gabriel2656.raytap.MainActivity", Label = "Raytap", MainLauncher = true, Exported = true)]
 public sealed class MainActivity : Activity
 {
     private TextView? _setupStatus;
@@ -26,9 +26,6 @@ public sealed class MainActivity : Activity
     private ISharedPreferences? _layoutPreferences;
     private ISharedPreferencesOnSharedPreferenceChangeListener? _layoutListener;
     private TextView? _dictionaryStatus;
-    private Switch? _updateNotifications;
-    private bool _refreshingNotifications;
-    private bool _notificationsWereBlocked;
     private string DictionaryPath => Path.Combine(FilesDir!.AbsolutePath, "user-dictionary.json");
     private int Dp(float value) => MobileStyle.Dp(this, value);
     protected override void AttachBaseContext(Context? context) =>
@@ -44,9 +41,9 @@ public sealed class MainActivity : Activity
         layout.SetBackgroundColor(MobileStyle.PageBackground);
         var header = new LinearLayout(this); header.SetGravity(GravityFlags.CenterVertical);
         var mark = new ImageView(this); mark.SetImageResource(Resource.Drawable.ic_meltype_mark);
-        mark.ContentDescription = "Meltypeのアイコン";
+        mark.ContentDescription = "Raytapのアイコン";
         header.AddView(mark, new LinearLayout.LayoutParams(Dp(28), Dp(28)) { RightMargin = Dp(8) });
-        header.AddView(Label("Meltype · Android", 22, MobileStyle.Ink)); layout.AddView(header);
+        header.AddView(Label("Raytap · Android", 22, MobileStyle.Ink)); layout.AddView(header);
         _setupStatus = Label("設定を確認しています…", 13, MobileStyle.Muted);
         _setupStatus.SetPadding(0, Dp(12), 0, Dp(12)); layout.AddView(_setupStatus);
         Button Add(string text, Action action, LinearLayout? parent = null)
@@ -110,7 +107,6 @@ public sealed class MainActivity : Activity
             else Toast.MakeText(this,"英語の数字入力の設定を保存できません。",ToastLength.Short)!.Show();
         };
         numbersRow.AddView(numbersChoice,new LinearLayout.LayoutParams(-2,Dp(48)));layout.AddView(numbersRow);
-        Add("アプリを更新", ShowUpdate);
         Add("単語登録・辞書の取り込み", ShowDictionary);
         var themeRow = new LinearLayout(this);
         themeRow.SetGravity(GravityFlags.CenterVertical);
@@ -131,22 +127,6 @@ public sealed class MainActivity : Activity
         };
         themeRow.AddView(theme, new LinearLayout.LayoutParams(-2, Dp(48)));
         layout.AddView(themeRow);
-        _updateNotifications = new Switch(this) { Text = "更新通知", TextSize = 14, ContentDescription = "更新通知" };
-        _updateNotifications.SetTextColor(MobileStyle.Ink);
-        layout.AddView(_updateNotifications, new LinearLayout.LayoutParams(-1, Dp(52)));
-        _updateNotifications.CheckedChange += (_, e) =>
-        {
-            if (_refreshingNotifications) return;
-            if (e.IsChecked && OperatingSystem.IsAndroidVersionAtLeast(33) && CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != global::Android.Content.PM.Permission.Granted)
-            {
-                RequestPermissions([global::Android.Manifest.Permission.PostNotifications], 77);
-                return;
-            }
-            SetUpdateNotifications(e.IsChecked);
-        };
-        _updateNotifications.LongClick += (_, _) => StartActivity(new Intent(Settings.ActionAppNotificationSettings).PutExtra(Settings.ExtraAppPackage, PackageName));
-        RefreshUpdateNotifications();
-        UpdateNotifications.RefreshSubscription(this);
         _dictionaryStatus = Label("", 12, MobileStyle.Muted);
         _dictionaryStatus.SetPadding(0, Dp(4), 0, Dp(12)); layout.AddView(_dictionaryStatus); RefreshDictionary();
         var preferences = new InputPreferenceStore(Path.Combine(FilesDir!.AbsolutePath, "input-preferences.json"));
@@ -262,7 +242,7 @@ public sealed class MainActivity : Activity
             dialog.Show();
         });
         var version = PackageManager?.GetPackageInfo(PackageName!, (global::Android.Content.PM.PackageInfoFlags)0)?.VersionName;
-        var about = Label($"Android {version}\n雪代／Yukishiro氏のMeltypeを基にした非公式Forkです。変換にはOSS版Mozcを使用し、入力は端末内で処理します。", 12, MobileStyle.Muted);
+        var about = Label($"Android {version}\nRaytapは、AoneSenbongi氏のMeltype Android（雪代／Yukishiro氏のMeltypeが基）を基にした個人用Forkです。変換にはOSS版Mozcと端末内AIのzenzを使用し、入力は端末内で処理します。", 12, MobileStyle.Muted);
         about.SetPadding(0, Dp(18), 0, 0); layout.AddView(about);
         var page = new ScrollView(this) { FillViewport = true }; page.AddView(layout);
         var frame = new FrameLayout(this); frame.AddView(page, new FrameLayout.LayoutParams(-1, -1));
@@ -275,7 +255,6 @@ public sealed class MainActivity : Activity
         if (Intent?.GetBooleanExtra("zenzfastselftest", false) == true) FastZenzSelfTest.Start(this);
         else if (Intent?.GetBooleanExtra("selftest", false) == true) RunSelfTest(editor);
     }
-    private void ShowUpdate() => StartActivity(new Intent(this, typeof(UpdateActivity)));
     internal sealed class SetupInsets(int gap, Action scroll) : Java.Lang.Object, View.IOnApplyWindowInsetsListener
     {
         public WindowInsets OnApplyWindowInsets(View? view, WindowInsets? insets)
@@ -428,39 +407,10 @@ public sealed class MainActivity : Activity
     {
         base.OnResume();
         _refreshPreferences?.Invoke();
-        var notificationsWereBlocked = _notificationsWereBlocked;
-        RefreshUpdateNotifications();
-        if (notificationsWereBlocked && !_notificationsWereBlocked && UpdateNotifications.Enabled(this))
-            UpdateNotifications.RefreshSubscription(this);
         var manager = (InputMethodManager)GetSystemService(InputMethodService)!;
         var enabled = manager.EnabledInputMethodList?.Any(method => method.PackageName == PackageName) == true;
         var selected = Settings.Secure.GetString(ContentResolver, Settings.Secure.DefaultInputMethod)?.StartsWith(PackageName + "/", StringComparison.Ordinal) == true;
-        if (_setupStatus != null) _setupStatus.Text = selected ? "有効 · Meltypeを選択中" : enabled ? "有効 · キーボード未選択" : "キーボード未設定";
-    }
-    private void RefreshUpdateNotifications()
-    {
-        if (_updateNotifications is null) return;
-        _refreshingNotifications = true;
-        _updateNotifications.Checked = UpdateNotifications.Enabled(this);
-        _notificationsWereBlocked = _updateNotifications.Checked && !UpdateNotifications.CanPost(this);
-        _updateNotifications.Text = _notificationsWereBlocked
-            ? "更新通知（Androidでブロック中）" : "更新通知";
-        _refreshingNotifications = false;
-    }
-    private void SetUpdateNotifications(bool enabled)
-    {
-        UpdateNotifications.SetEnabled(this, enabled, success => RunOnUiThread(() =>
-        {
-            if (IsDestroyed) return;
-            RefreshUpdateNotifications();
-            if (!success && UpdateNotifications.Enabled(this) == enabled) Toast.MakeText(this, "通知の登録を完了できませんでした。通信状態とAndroidの通知設定を確認してください。", ToastLength.Long)!.Show();
-        }));
-        RefreshUpdateNotifications();
-    }
-    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, global::Android.Content.PM.Permission[] grantResults)
-    {
-        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 77) SetUpdateNotifications(grantResults.Length > 0 && grantResults[0] == global::Android.Content.PM.Permission.Granted);
+        if (_setupStatus != null) _setupStatus.Text = selected ? "有効 · Raytapを選択中" : enabled ? "有効 · キーボード未選択" : "キーボード未設定";
     }
     private string ReadAsset(string name)
     {
