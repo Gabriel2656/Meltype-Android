@@ -79,3 +79,5 @@ base64 --decode android/Meltype.Android/raytap-icon.png.b64 \
 - Raytapの変更は、アプリID・表示名・アイコン・ワークフロー・更新/Firebase無効化に
   寄せてあります。競合しやすいのは `MainActivity.cs`（更新UIの削除）と
   `.github/workflows/android-prototype.yml` です。
+
+- Actionsを有効化した直後の初回ビルドは、`raytap` へのpushで起動します。
