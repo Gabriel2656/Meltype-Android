@@ -1,10 +1,20 @@
-name: Android Mozc-only prototype
+name: Raytap Android (zenz bundled)
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - raytap
 permissions:
   contents: read
+concurrency:
+  group: raytap-android-${{ github.ref }}
+  cancel-in-progress: true
 env:
   MOZC_REVISION: 60fe4012e5eaa26805dbbb8e5548cbe6db4aaf98
+  LLAMA_REVISION: 10131b23ee0dbd9d03dfc618cec9fe3402919277
+  NDK_VERSION: 27.2.12479018
+  ZENZ_MODEL_URL: https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/c67e03e07d215c869f591b274c1631170d3e11fe/ggml-model-Q5_K_M.gguf
+  ZENZ_MODEL_SHA256: 29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673
 jobs:
   mozc:
     runs-on: ubuntu-24.04
@@ -42,8 +52,49 @@ jobs:
           name: android-mozc-engine
           path: engine
           if-no-files-found: error
+  zenz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore built zenz native libraries
+        id: zenz-cache
+        uses: actions/cache@v4
+        with:
+          path: zenz-engine
+          key: android-zenz-10131b23ee0dbd9d03dfc618cec9fe3402919277-ndk27.2.12479018-${{ hashFiles('android/zenz-native/CMakeLists.txt', 'android/zenz-native/meltype_zenz.cpp', 'android/zenz-native/meltype_zenz.h') }}-v1
+      - name: Build zenz native libraries (arm64-v8a and x86_64)
+        if: steps.zenz-cache.outputs.cache-hit != 'true'
+        run: |
+          command -v ninja >/dev/null || { sudo apt-get update && sudo apt-get install -y ninja-build; }
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "ndk;$NDK_VERSION"
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          test -f "$ndk/build/cmake/android.toolchain.cmake"
+          git clone --filter=blob:none https://github.com/azooKey/llama.cpp.git llama.cpp
+          git -C llama.cpp checkout "$LLAMA_REVISION"
+          test "$(git -C llama.cpp rev-parse HEAD)" = "$LLAMA_REVISION"
+          # Same flags as android/zenz-native/Build-Android.ps1 (kept for Windows local builds).
+          for abi in arm64-v8a x86_64; do
+            cmake -S android/zenz-native -B "zenz-build/$abi" -G Ninja \
+              -DCMAKE_MAKE_PROGRAM="$(command -v ninja)" \
+              -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+              -DLLAMA_SOURCE_DIR="$PWD/llama.cpp" \
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-26 \
+              -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DGGML_CCACHE=OFF
+            cmake --build "zenz-build/$abi" --target meltype_zenz zenz-smoke -j 4
+            mkdir -p "zenz-engine/Native/$abi"
+            cp "zenz-build/$abi/libmeltype_zenz.so" "zenz-engine/Native/$abi/libmeltype_zenz.so"
+            file "zenz-engine/Native/$abi/libmeltype_zenz.so"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-zenz-engine
+          path: zenz-engine
+          if-no-files-found: error
   apk:
-    needs: mozc
+    needs: [mozc, zenz]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -59,6 +110,27 @@ jobs:
         with:
           name: android-mozc-engine
           path: android/Meltype.Android
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-zenz-engine
+          path: android/Meltype.Android
+      - name: Restore zenz model
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: zenz-model
+          key: zenz-model-29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673
+      - name: Download and verify zenz model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p zenz-model
+          curl --fail --location "$ZENZ_MODEL_URL" -o zenz-model/ggml-model-Q5_K_M.gguf
+      - name: Verify zenz model hash
+        run: echo "$ZENZ_MODEL_SHA256  zenz-model/ggml-model-Q5_K_M.gguf" | sha256sum --check -
+      - name: Decode Raytap icon
+        run: |
+          mkdir -p android/Meltype.Android/Resources/drawable-nodpi
+          base64 --decode android/Meltype.Android/raytap-icon.png.b64 > android/Meltype.Android/Resources/drawable-nodpi/ic_raytap_launcher.png
       - name: Install Android workload
         run: dotnet workload install android --source https://api.nuget.org/v3/index.json
       - name: Test input and mode toggle
@@ -66,35 +138,73 @@ jobs:
       - name: Install build dependencies
         run: dotnet build android/Meltype.Android -t:InstallAndroidDependencies -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSdkLicenses=True
       - name: Build APK
+        env:
+          RAYTAP_KEYSTORE_BASE64: ${{ secrets.RAYTAP_KEYSTORE_BASE64 }}
+          RAYTAP_KEYSTORE_PASSWORD: ${{ secrets.RAYTAP_KEYSTORE_PASSWORD }}
+          RAYTAP_KEY_ALIAS: ${{ secrets.RAYTAP_KEY_ALIAS }}
+          RAYTAP_KEY_PASSWORD: ${{ secrets.RAYTAP_KEY_PASSWORD }}
         run: |
           python3 android/tools/collect_notices.py /tmp/dotnet-notices.txt "$DOTNET_ROOT/packs"
           cat /tmp/dotnet-notices.txt >> android/Meltype.Android/Assets/THIRD_PARTY_NOTICES.txt
-          dotnet build android/Meltype.Android -c Release -t:Rebuild -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
-          python3 android/tools/check_apk_jni.py --registration dynamic android/Meltype.Android/bin/Release/net10.0-android/*-Signed.apk
+          for notice in android/zenz-native/licenses/*.txt; do
+            printf '\n===== %s =====\n' "$(basename "$notice")" >> android/Meltype.Android/Assets/THIRD_PARTY_NOTICES.txt
+            cat "$notice" >> android/Meltype.Android/Assets/THIRD_PARTY_NOTICES.txt
+          done
+          signing=()
+          if [ -n "$RAYTAP_KEYSTORE_BASE64" ]; then
+            printf '%s' "$RAYTAP_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/raytap.keystore"
+            signing=(-p:AndroidKeyStore=true
+              -p:AndroidSigningKeyStore="$RUNNER_TEMP/raytap.keystore"
+              -p:AndroidSigningStorePass="$RAYTAP_KEYSTORE_PASSWORD"
+              -p:AndroidSigningKeyAlias="$RAYTAP_KEY_ALIAS"
+              -p:AndroidSigningKeyPass="$RAYTAP_KEY_PASSWORD")
+            echo "Signing with the Raytap key from GitHub Secrets."
+          else
+            echo "RAYTAP_KEYSTORE_BASE64 secret is not set; using debug signing."
+          fi
+          dotnet build android/Meltype.Android -c Release -t:Rebuild \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:LocalZenzModel="$PWD/zenz-model/ggml-model-Q5_K_M.gguf" \
+            -p:EmbedAssembliesIntoApk=true \
+            -p:ApplicationVersion=$((1000 + GITHUB_RUN_NUMBER)) \
+            -p:ApplicationDisplayVersion="1.4.2-raytap.$GITHUB_RUN_NUMBER" \
+            "${signing[@]}"
+          apk=$(ls android/Meltype.Android/bin/Release/net10.0-android/*-Signed.apk)
+          python3 android/tools/check_apk_jni.py --registration dynamic "$apk"
+          unzip -l "$apk" > /tmp/apk-contents.txt
+          grep -q 'assets/zenz/zenz-v3.2-small-Q5_K_M.gguf' /tmp/apk-contents.txt
+          grep -q 'lib/arm64-v8a/libmeltype_zenz.so' /tmp/apk-contents.txt
+          grep -q 'lib/x86_64/libmeltype_zenz.so' /tmp/apk-contents.txt
+          if grep -qi 'firebase' /tmp/apk-contents.txt; then echo 'Firebase content found in APK'; exit 1; fi
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort | tail -n 1)
+          "$aapt2" dump permissions "$apk" | tee /tmp/apk-permissions.txt
+          if grep -Eq 'android.permission.(INTERNET|REQUEST_INSTALL_PACKAGES|POST_NOTIFICATIONS)' /tmp/apk-permissions.txt; then
+            echo 'Forbidden permission found in APK'; exit 1
+          fi
           mkdir -p android-distribution
-          cp android/Meltype.Android/bin/Release/net10.0-android/*-Signed.apk android-distribution/Meltype-Android-prototype.apk
-          cp LICENSE README.txt docs/ANDROID_PROTOTYPE.md android/Meltype.Android/Assets/THIRD_PARTY_NOTICES.txt android-distribution/
+          cp "$apk" android-distribution/Raytap.apk
+          cp LICENSE README.txt docs/RAYTAP.md android/Meltype.Android/Assets/THIRD_PARTY_NOTICES.txt android-distribution/
           git rev-parse HEAD > android-distribution/SOURCE_VERSION.txt
           git archive --format=zip --output=android-distribution/corresponding-source.zip HEAD
           cd android-distribution
-          sha256sum Meltype-Android-prototype.apk > Meltype-Android-prototype.apk.sha256
-      - name: Test JNI and editor on Android
-        timeout-minutes: 15
+          sha256sum Raytap.apk > Raytap.apk.sha256
+      - name: Test JNI, editor and zenz on Android
+        timeout-minutes: 20
         run: |
           sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
           export PATH="$(dirname "$sdkmanager"):$ANDROID_HOME/platform-tools:$PATH"
-          export ANDROID_USER_HOME="$RUNNER_TEMP/meltype-android-home"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/raytap-android-home"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd --force --name meltype-test --path "$ANDROID_AVD_HOME/meltype-test.avd" --package "system-images;android-35;google_apis;x86_64" --device pixel_6
-          test -f "$ANDROID_AVD_HOME/meltype-test.ini"
+          echo no | avdmanager create avd --force --name raytap-test --path "$ANDROID_AVD_HOME/raytap-test.avd" --package "system-images;android-35;google_apis;x86_64" --device pixel_6
+          test -f "$ANDROID_AVD_HOME/raytap-test.ini"
           sudo chmod 666 /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -avd meltype-test -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot >/tmp/meltype-emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd raytap-test -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot >/tmp/raytap-emulator.log 2>&1 &
           emulator_pid=$!
           sleep 5
-          if ! kill -0 "$emulator_pid" 2>/dev/null; then cat /tmp/meltype-emulator.log; exit 1; fi
-          if ! timeout 180 adb wait-for-device; then cat /tmp/meltype-emulator.log; exit 1; fi
+          if ! kill -0 "$emulator_pid" 2>/dev/null; then cat /tmp/raytap-emulator.log; exit 1; fi
+          if ! timeout 180 adb wait-for-device; then cat /tmp/raytap-emulator.log; exit 1; fi
           for attempt in $(seq 1 120); do
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 2
@@ -106,28 +216,37 @@ jobs:
           done
           timeout 60 adb wait-for-device
           test "$(adb shell id -u | tr -d '\r')" = 0
-          adb install android-distribution/Meltype-Android-prototype.apk
-          adb shell am start -n jp.aonesenbongi.meltype/jp.aonesenbongi.meltype.MainActivity --ez selftest true
+          adb install android-distribution/Raytap.apk
+          adb shell am start -n jp.gabriel2656.raytap/jp.gabriel2656.raytap.MainActivity --ez selftest true
           for attempt in $(seq 1 60); do
-            if adb shell cat /data/user/0/jp.aonesenbongi.meltype/files/selftest.txt > android-distribution/ANDROID_TEST_RESULT.txt 2>/dev/null; then break; fi
+            if adb shell cat /data/user/0/jp.gabriel2656.raytap/files/selftest.txt > android-distribution/ANDROID_TEST_RESULT.txt 2>/dev/null; then break; fi
             sleep 2
           done
           adb logcat -d > android-distribution/ANDROID_LOGCAT.txt
           cat android-distribution/ANDROID_TEST_RESULT.txt
           grep -q '^PASS:' android-distribution/ANDROID_TEST_RESULT.txt
           python3 android/tools/test_keyboard_ui.py android-distribution
+          adb shell am force-stop jp.gabriel2656.raytap
+          adb shell am start -n jp.gabriel2656.raytap/jp.gabriel2656.raytap.MainActivity --ez zenzselftest true
+          for attempt in $(seq 1 90); do
+            if adb shell cat /data/user/0/jp.gabriel2656.raytap/files/zenz-selftest.json > android-distribution/ZENZ_TEST_RESULT.json 2>/dev/null; then break; fi
+            sleep 2
+          done
+          cat android-distribution/ZENZ_TEST_RESULT.json
+          grep -q '"status":"PASS"' android-distribution/ZENZ_TEST_RESULT.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Meltype-Android-screens
+          name: Raytap-screens
           path: |
             android-distribution/*.png
             android-distribution/*TEST_RESULT.txt
+            android-distribution/ZENZ_TEST_RESULT.json
             android-distribution/ANDROID_UI_LOGCAT.txt
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Meltype-Android-prototype
+          name: Raytap-Android
           path: android-distribution
           if-no-files-found: error
