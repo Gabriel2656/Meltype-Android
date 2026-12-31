@@ -156,6 +156,7 @@ public sealed partial class KeyboardService : InputMethodService
     public override void OnWindowShown()
     {
         base.OnWindowShown();
+        ReadKeyPopupPreferences();
         if (_inputRoot is { } root)
             root.Post(() => { root.RequestApplyInsets(); _keyboardInsets?.Apply(root); });
     }
@@ -885,6 +886,11 @@ public sealed partial class KeyboardService : InputMethodService
             root.Background = new RaytapBackgroundDrawable(bitmap, _backgroundDim,
                 _backgroundScale, _backgroundOffsetX, _backgroundOffsetY);
             _candidateScroll?.SetBackgroundColor(Color.Transparent);
+            _keyboardArea?.SetBackgroundColor(Color.Transparent);
+            _keyboardBody?.SetBackgroundColor(Color.Transparent);
+            _keyRows?.SetBackgroundColor(Color.Transparent);
+            _leftHandSpace?.SetBackgroundColor(Color.Transparent);
+            _rightHandSpace?.SetBackgroundColor(Color.Transparent);
         }
         catch (Exception) { root.SetBackgroundColor(MobileStyle.KeyboardBackground); }
     }
@@ -904,15 +910,21 @@ public sealed partial class KeyboardService : InputMethodService
         {
             try
             {
-                view.PerformHapticFeedback(global::Android.Views.FeedbackConstants.KeyboardTap);
-                var vibrator = (global::Android.OS.Vibrator?)GetSystemService(VibratorService);
+                view.PerformHapticFeedback(global::Android.Views.HapticFeedbackConstants.KeyboardTap);
+                global::Android.OS.Vibrator? vibrator = null;
+                if (OperatingSystem.IsAndroidVersionAtLeast(31))
+                {
+                    var manager = (global::Android.OS.VibratorManager?)GetSystemService(VibratorManagerService);
+                    vibrator = manager?.DefaultVibrator;
+                }
+                vibrator ??= (global::Android.OS.Vibrator?)GetSystemService(VibratorService);
                 if (vibrator?.HasVibrator == true)
                 {
                     if (OperatingSystem.IsAndroidVersionAtLeast(26))
-                        vibrator.Vibrate(global::Android.OS.VibrationEffect.CreateOneShot(25, 180));
+                        vibrator.Vibrate(global::Android.OS.VibrationEffect.CreateOneShot(30, -1));
                     else
 #pragma warning disable CA1422
-                        vibrator.Vibrate(25);
+                        vibrator.Vibrate(30);
 #pragma warning restore CA1422
                 }
             }
