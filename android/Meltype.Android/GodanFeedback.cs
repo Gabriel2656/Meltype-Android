@@ -146,3 +146,30 @@ internal sealed class RaytapKeyPopup(Context context)
         _popup?.Dismiss(); _popup?.Dispose(); _popup = null;
     }
 }
+
+// Raytap: keyboard background image with user scale/offset and dimming.
+internal sealed class RaytapBackgroundDrawable(Bitmap bitmap, int dimPercent, int scalePercent, int offsetX, int offsetY) : Drawable
+{
+    private readonly Paint _paint = new(PaintFlags.AntiAlias | PaintFlags.FilterBitmap);
+    public override void Draw(Canvas canvas)
+    {
+        var b = Bounds;
+        if (b.Width() <= 0 || b.Height() <= 0) return;
+        var scale = Math.Max((float)b.Width() / bitmap.Width, (float)b.Height() / bitmap.Height)
+            * Math.Clamp(scalePercent, 30, 300) / 100f;
+        var width = bitmap.Width * scale;
+        var height = bitmap.Height * scale;
+        var left = b.Left + (b.Width() - width) / 2f + offsetX / 100f * b.Width();
+        var top = b.Top + (b.Height() - height) / 2f + offsetY / 100f * b.Height();
+        canvas.DrawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), _paint);
+        if (dimPercent > 0)
+        {
+            using var dim = new Paint();
+            dim.Color = Color.Argb(Math.Clamp(dimPercent, 0, 90) * 255 / 100, 0, 0, 0);
+            canvas.DrawRect(b, dim);
+        }
+    }
+    public override void SetAlpha(int alpha) { _paint.Alpha = alpha; InvalidateSelf(); }
+    public override void SetColorFilter(ColorFilter? colorFilter) { _paint.SetColorFilter(colorFilter); InvalidateSelf(); }
+    public override int Opacity => -1;
+}

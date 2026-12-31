@@ -13,6 +13,8 @@ namespace Meltype.Mobile;
 internal static class MobileStyle
 {
     internal static bool Dark { get; private set; }
+    // Raytap: when a background image is on, keys become translucent.
+    internal static int KeyAlpha = 255;
 
     internal static Color PageBackground => Dark ? Color.Rgb(22, 24, 27) : Color.White;
     internal static Color KeyboardBackground => Dark ? Color.Rgb(27, 29, 33) : Color.Rgb(210, 213, 219);
@@ -77,7 +79,8 @@ internal static class MobileStyle
         button.SetTextColor(Ink);
         button.SetTypeface(Typeface.Default, TypefaceStyle.Normal);
         var shape = new GradientDrawable();
-        shape.SetColor(function ? FunctionKeyBackground : KeyBackground);
+        var keyColor = function ? FunctionKeyBackground : KeyBackground;
+        shape.SetColor(Color.Argb(KeyAlpha, keyColor.R, keyColor.G, keyColor.B));
         shape.SetStroke(1, KeyStroke);
         button.Background = shape;
         button.BackgroundTintList = null;

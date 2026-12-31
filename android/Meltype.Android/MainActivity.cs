@@ -163,6 +163,22 @@ public sealed class MainActivity : Activity
         dimChoice.ItemSelected += (_,e) => layoutPreferences.Edit()!.PutInt("raytap-background-dim", dimValues[e.Position])!.Apply();
         backgroundRow.AddView(dimChoice,new LinearLayout.LayoutParams(-2,Dp(48)));
         layout.AddView(backgroundRow);
+        void BackgroundSlider(string title, string key, int min, int max, int fallback)
+        {
+            var row = new LinearLayout(this); row.SetGravity(GravityFlags.CenterVertical);
+            row.AddView(Label(title, 13, MobileStyle.Ink), new LinearLayout.LayoutParams(Dp(72),-2));
+            var slider = new SeekBar(this) { Max = max - min, ContentDescription = title };
+            slider.Progress = Math.Clamp(layoutPreferences.GetInt(key, fallback), min, max) - min;
+            slider.ProgressChanged += (_,e) =>
+            {
+                if (e.FromUser) layoutPreferences.Edit()!.PutInt(key, e.Progress + min)!.Apply();
+            };
+            row.AddView(slider, new LinearLayout.LayoutParams(0,Dp(48),1));
+            layout.AddView(row);
+        }
+        BackgroundSlider("背景の拡大", "raytap-background-scale", 30, 300, 100);
+        BackgroundSlider("背景の横位置", "raytap-background-offset-x", -60, 60, 0);
+        BackgroundSlider("背景の縦位置", "raytap-background-offset-y", -60, 60, 0);
         Add("単語登録・辞書の取り込み", ShowDictionary);
         var themeRow = new LinearLayout(this);
         themeRow.SetGravity(GravityFlags.CenterVertical);

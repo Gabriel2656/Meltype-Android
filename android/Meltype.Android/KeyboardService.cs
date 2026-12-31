@@ -49,6 +49,9 @@ public sealed partial class KeyboardService : InputMethodService
     private bool _tapSound = true;
     private bool _tapVibration = true;
     private int _backgroundDim = 50;
+    private int _backgroundScale = 100;
+    private int _backgroundOffsetX;
+    private int _backgroundOffsetY;
     private ShiftStateDrawable? _shiftIcon;
     private readonly KeyPressOrder _pressOrder = new();
     private Button? _mode;
@@ -843,8 +846,15 @@ public sealed partial class KeyboardService : InputMethodService
         _tapSound = _layoutPreferences?.GetBoolean("raytap-tap-sound", true) ?? true;
         _tapVibration = _layoutPreferences?.GetBoolean("raytap-tap-vibration", true) ?? true;
         _backgroundDim = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-dim", 50) ?? 50, 0, 90);
+        _backgroundScale = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-scale", 100) ?? 100, 30, 300);
+        _backgroundOffsetX = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-offset-x", 0) ?? 0, -60, 60);
+        _backgroundOffsetY = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-offset-y", 0) ?? 0, -60, 60);
         if (!_keyPopupEnabled) _keyPopup?.Hide();
-        if (_inputRoot != null) ApplyRaytapBackground(_inputRoot);
+        if (_inputRoot != null)
+        {
+            ApplyRaytapBackground(_inputRoot);
+            if (_keyRows != null) { BuildKeyRows(); Status(); }
+        }
     }
     private void ApplyRaytapBackground(View root)
     {
@@ -854,18 +864,23 @@ public sealed partial class KeyboardService : InputMethodService
             var enabled = _layoutPreferences?.GetBoolean("raytap-background", false) ?? false;
             if (!enabled || !File.Exists(path))
             {
+                MobileStyle.KeyAlpha = 255;
                 root.SetBackgroundColor(MobileStyle.KeyboardBackground);
+                _candidateScroll?.SetBackgroundColor(MobileStyle.CandidateBackground);
                 return;
             }
             var options = new BitmapFactory.Options { InSampleSize = 2 };
             var bitmap = BitmapFactory.DecodeFile(path, options);
-            if (bitmap == null) { root.SetBackgroundColor(MobileStyle.KeyboardBackground); return; }
-            var image = new global::Android.Graphics.Drawables.BitmapDrawable(Resources, bitmap)
-            { Gravity = GravityFlags.Fill };
-            var dim = new global::Android.Graphics.Drawables.ColorDrawable(
-                Color.Argb(_backgroundDim * 255 / 100, 0, 0, 0));
-            root.Background = new global::Android.Graphics.Drawables.LayerDrawable(
-                new global::Android.Graphics.Drawables.Drawable[] { image, dim });
+            if (bitmap == null)
+            {
+                MobileStyle.KeyAlpha = 255;
+                root.SetBackgroundColor(MobileStyle.KeyboardBackground);
+                return;
+            }
+            MobileStyle.KeyAlpha = 150;
+            root.Background = new RaytapBackgroundDrawable(bitmap, _backgroundDim,
+                _backgroundScale, _backgroundOffsetX, _backgroundOffsetY);
+            _candidateScroll?.SetBackgroundColor(Color.Transparent);
         }
         catch (Exception) { root.SetBackgroundColor(MobileStyle.KeyboardBackground); }
     }
