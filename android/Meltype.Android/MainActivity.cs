@@ -432,7 +432,9 @@ public sealed class MainActivity : Activity
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
-        if (requestCode != 501 || resultCode != Result.Ok || data?.Data == null) return;
+        if (resultCode != Result.Ok || data?.Data == null) return;
+        if (requestCode == 4101) { SaveRaytapBackground(data); return; }
+        if (requestCode != 501) return;
         try
         {
             using var input = ContentResolver!.OpenInputStream(data.Data)!;
@@ -448,13 +450,11 @@ public sealed class MainActivity : Activity
     {
         var label = new TextView(this) { Text = text, TextSize = size }; label.SetTextColor(color); return label;
     }
-    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    private void SaveRaytapBackground(Intent data)
     {
-        base.OnActivityResult(requestCode, resultCode, data);
-        if (requestCode != 4101 || resultCode != Result.Ok || data?.Data == null) return;
         try
         {
-            using var input = ContentResolver!.OpenInputStream(data.Data)!;
+            using var input = ContentResolver!.OpenInputStream(data.Data!)!;
             var path = Path.Combine(FilesDir!.AbsolutePath, "raytap-background.img");
             using (var output = File.Create(path)) input.CopyTo(output);
             GetSharedPreferences("keyboard-layout", FileCreationMode.Private)!.Edit()!
