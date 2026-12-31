@@ -81,3 +81,5 @@ base64 --decode android/Meltype.Android/raytap-icon.png.b64 \
   `.github/workflows/android-prototype.yml` です。
 
 - Actionsを有効化した直後の初回ビルドは、`raytap` へのpushで起動します。
+
+- 2026-12-31: 署名用Secret登録済み。以後は固定署名で上書き更新できる。
