@@ -114,3 +114,35 @@ internal sealed class GodanPopup(Context context)
         _popup?.Dismiss(); _popup?.Dispose(); _popup = null; _shownKey = null; _shownDirection = null;
     }
 }
+
+// Raytap: enlarged key preview shown above a pressed QWERTY key.
+internal sealed class RaytapKeyPopup(Context context)
+{
+    private PopupWindow? _popup;
+    private int Dp(float value) => MobileStyle.Dp(context, value);
+
+    internal void Show(string text, View anchor, int sizeDp)
+    {
+        Hide();
+        if (string.IsNullOrEmpty(text)) return;
+        var content = new FrameLayout(context) { ContentDescription = "Raytapキー拡大 " + text };
+        var background = new GradientDrawable();
+        background.SetColor(Color.Rgb(60, 71, 76)); background.SetCornerRadius(Dp(8));
+        content.Background = background;
+        var label = new TextView(context) { Text = text, Gravity = GravityFlags.Center,
+            Clickable = false, Focusable = false };
+        label.SetTextSize(global::Android.Util.ComplexUnitType.Dip, sizeDp * 0.52f);
+        label.SetTextColor(Color.White); label.SetIncludeFontPadding(false); label.SetSingleLine(true);
+        content.AddView(label, new FrameLayout.LayoutParams(-1, -1));
+        var popup = new PopupWindow(content, Dp(sizeDp), Dp(sizeDp), false)
+        { Focusable = false, OutsideTouchable = false, Touchable = false, Elevation = Dp(6) };
+        popup.SetBackgroundDrawable(new ColorDrawable(Color.Transparent));
+        popup.ShowAsDropDown(anchor, (anchor.Width - Dp(sizeDp)) / 2, -Dp(sizeDp) - anchor.Height - Dp(10));
+        _popup = popup;
+    }
+
+    internal void Hide()
+    {
+        _popup?.Dismiss(); _popup?.Dispose(); _popup = null;
+    }
+}

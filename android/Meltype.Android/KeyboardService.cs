@@ -42,6 +42,10 @@ public sealed partial class KeyboardService : InputMethodService
     private readonly List<KeyTouch> _touches = [];
     private readonly List<FlickTouch> _flickTouches = [];
     private GodanPopup? _godanPopup;
+    private RaytapKeyPopup? _keyPopup;
+    private bool _keyPopupEnabled = true;
+    private int _keyPopupSize = 72;
+    private Java.Lang.Runnable? _hideKeyPopup;
     private ShiftStateDrawable? _shiftIcon;
     private readonly KeyPressOrder _pressOrder = new();
     private Button? _mode;
@@ -100,6 +104,7 @@ public sealed partial class KeyboardService : InputMethodService
     public override void OnCreate()
     {
         _godanPopup = new GodanPopup(this);
+        _keyPopup = new RaytapKeyPopup(this);
         SetTheme(Resource.Style.MeltypeImeTheme);
         base.OnCreate();
         if (OperatingSystem.IsAndroidVersionAtLeast(29) && Window?.Window is { } imeWindow)
@@ -110,6 +115,7 @@ public sealed partial class KeyboardService : InputMethodService
         _layoutMode = ReadLayout();
         _kana12EnglishQwerty = _layoutPreferences!.GetBoolean("kana12-english-qwerty", false);
         _kana12EnglishTenkey = _layoutPreferences!.GetBoolean("kana12-english-tenkey", true);
+        ReadKeyPopupPreferences();
         _godanEnabled = _layoutMode is GodanLayout or Kana12Layout;
         _clipboardOfferPreferences = GetSharedPreferences("clipboard-offer", FileCreationMode.Private);
         _clipboardSuggestion = new ClipboardSuggestion(_clipboardOfferPreferences!.GetLong("last-copy", 0));
@@ -659,7 +665,8 @@ public sealed partial class KeyboardService : InputMethodService
         {
             var touch = new KeyTouch(_main!, invoke, repeat, _pressOrder, ViewConfiguration.Get(this)!.ScaledTouchSlop,
                 longAction == null ? null : () => { _predictionPrefix = ""; _pendingLetterTouch = null; longAction(); _shiftState.Consume(); Status(); },
-                label.Length == 1 && label[0] is >= 'a' and <= 'z' ? CaptureLetterTouch : null, hint == null ? flickThreshold : Dp(24), longPressEnabled);
+                label.Length == 1 && label[0] is >= 'a' and <= 'z' ? CaptureLetterTouch : null, hint == null ? flickThreshold : Dp(24), longPressEnabled,
+                label.Length == 1 ? ShowKeyPopup : null, label.Length == 1 ? HideKeyPopupSoon : null);
             _touches.Add(touch); key.SetOnTouchListener(touch);
         }
         View cell = key;
@@ -825,6 +832,26 @@ public sealed partial class KeyboardService : InputMethodService
         });
     }
     private void SettingsSaveError() => Toast.MakeText(this, "設定を保存できません。", ToastLength.Short)!.Show();
+    private void ReadKeyPopupPreferences()
+    {
+        _keyPopupEnabled = _layoutPreferences?.GetBoolean("raytap-key-popup", true) ?? true;
+        _keyPopupSize = Math.Clamp(_layoutPreferences?.GetInt("raytap-key-popup-size", 72) ?? 72, 48, 96);
+        if (!_keyPopupEnabled) _keyPopup?.Hide();
+    }
+    private void ShowKeyPopup(View view)
+    {
+        if (!_keyPopupEnabled || _keyPopup == null || _main == null) return;
+        if (_hideKeyPopup != null) _main.RemoveCallbacks(_hideKeyPopup);
+        var text = (view as Button)?.Text ?? "";
+        if (text.Length == 1) _keyPopup.Show(text, view, _keyPopupSize);
+    }
+    private void HideKeyPopupSoon()
+    {
+        if (_keyPopup == null || _main == null) return;
+        _hideKeyPopup ??= new Java.Lang.Runnable(() => _keyPopup?.Hide());
+        _main.RemoveCallbacks(_hideKeyPopup);
+        _main.PostDelayed(_hideKeyPopup, 140);
+    }
     private void ApplyLayoutPreference()
     {
         var mode = ReadLayout();
@@ -846,6 +873,7 @@ public sealed partial class KeyboardService : InputMethodService
         {
             if (key == "layout-mode") _owner.OnLayoutPreferenceChanged();
             else if (key is "kana12-english-qwerty" or "kana12-english-tenkey") _owner.OnKana12EnglishPreferenceChanged();
+            else if (key is "raytap-key-popup" or "raytap-key-popup-size") _owner.ReadKeyPopupPreferences();
         }
     }
 
@@ -1474,10 +1502,15 @@ public sealed partial class KeyboardService : InputMethodService
         private readonly int _flickThreshold;
         private float _startX, _startY;
         private readonly Action<View, MotionEvent>? _capture;
+        private readonly Action<View>? _pressStarted;
+        private readonly Action? _pressEnded;
         public KeyTouch(Handler handler, Action action, bool repeats, KeyPressOrder order, int slop, Action? longAction = null,
-            Action<View, MotionEvent>? capture = null, int flickThreshold = 0, bool longPressEnabled = true)
+            Action<View, MotionEvent>? capture = null, int flickThreshold = 0, bool longPressEnabled = true,
+            Action<View>? pressStarted = null, Action? pressEnded = null)
         {
             _capture = capture;
+            _pressStarted = pressStarted;
+            _pressEnded = pressEnded;
             _flickThreshold = flickThreshold;
             _handler = handler; _action = action; _repeats = repeats; _order = order; _slop = slop;
             if(longAction != null) { _symbolPress = new SymbolPress(action,longAction,order,longPressEnabled); _longPress = new Java.Lang.Runnable(()=>_symbolPress.Hold()); }
@@ -1491,7 +1524,11 @@ public sealed partial class KeyboardService : InputMethodService
                 _order.BeforePress(); Cancel(); _capture?.Invoke(view, e);
             }
             var handled = HandleTouch(view, e);
-            if (e.ActionMasked is MotionEventActions.Up or MotionEventActions.Cancel) _capture?.Invoke(view, e);
+            if (e.ActionMasked is MotionEventActions.Up or MotionEventActions.Cancel)
+            {
+                _capture?.Invoke(view, e);
+                _pressEnded?.Invoke();
+            }
             return handled;
         }
         private bool HandleTouch(View view, MotionEvent e)
@@ -1499,6 +1536,7 @@ public sealed partial class KeyboardService : InputMethodService
             if (e.ActionMasked == MotionEventActions.Down)
             {
                 Cancel(); _view = view; _held = true; view.Pressed = true;
+                _pressStarted?.Invoke(view);
                 _startX = e.GetX(); _startY = e.GetY();
                 if (_symbolPress != null) { _symbolPress.Down(); _handler.PostDelayed(_longPress!,450); }
                 else { _order.BeforePress(); _action(); }
