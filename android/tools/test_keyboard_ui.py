@@ -92,7 +92,27 @@ find("content-desc", "Raytapのアイコン")
 actual_method = selected_method()
 assert same_method(actual_method), f"Raytap is not the selected input method: expected {method}, got {actual_method}"
 editor_id = package + ":id/test_editor"
-tap(find("resource-id", editor_id))
+
+
+def find_editor():
+    # The trial editor sits below the settings list, so scroll until the
+    # accessibility tree actually contains it instead of assuming it is
+    # already on screen.
+    import re
+    size = adb("shell", "wm", "size")
+    match = re.search(r"(\d+)x(\d+)", size)
+    width, height = (int(match.group(1)), int(match.group(2))) if match else (1080, 2400)
+    for _ in range(12):
+        for node in tree().iter("node"):
+            if node.get("resource-id") == editor_id:
+                return node
+        adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4),
+            str(width // 2), str(height // 3), "300")
+        time.sleep(.5)
+    raise AssertionError(f"Missing UI element: resource-id={editor_id}")
+
+
+tap(find_editor())
 find("content-desc", "英語専用モードに切り替える")
 tap(find("content-desc", "Shift、2回押すと大文字固定"))
 assert find("content-desc", "q").get("text") == "Q", "Shift does not update letter labels"
@@ -138,7 +158,7 @@ assert find("content-desc", "英語専用モードに切り替える").get("text
 adb("shell", "am", "force-stop", package)
 adb("shell", "am", "start", "-n", activity)
 time.sleep(1)
-tap(find("resource-id", editor_id))
+tap(find_editor())
 keys = {node.get("content-desc"): node for node in tree().iter("node") if node.get("class") == "android.widget.Button"}
 for letter in "warewarehautyuujinda":
     tap(keys[letter])
