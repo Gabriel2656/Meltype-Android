@@ -860,12 +860,12 @@ public sealed partial class KeyboardService : InputMethodService
             var options = new BitmapFactory.Options { InSampleSize = 2 };
             var bitmap = BitmapFactory.DecodeFile(path, options);
             if (bitmap == null) { root.SetBackgroundColor(MobileStyle.KeyboardBackground); return; }
-            var image = new Android.Graphics.Drawables.BitmapDrawable(Resources, bitmap)
+            var image = new global::Android.Graphics.Drawables.BitmapDrawable(Resources, bitmap)
             { Gravity = GravityFlags.Fill };
-            var dim = new Android.Graphics.Drawables.ColorDrawable(
+            var dim = new global::Android.Graphics.Drawables.ColorDrawable(
                 Color.Argb(_backgroundDim * 255 / 100, 0, 0, 0));
-            root.Background = new Android.Graphics.Drawables.LayerDrawable(
-                new Android.Graphics.Drawables.Drawable[] { image, dim });
+            root.Background = new global::Android.Graphics.Drawables.LayerDrawable(
+                new global::Android.Graphics.Drawables.Drawable[] { image, dim });
         }
         catch (Exception) { root.SetBackgroundColor(MobileStyle.KeyboardBackground); }
     }
@@ -873,17 +873,17 @@ public sealed partial class KeyboardService : InputMethodService
     {
         if (_tapSound)
         {
-            try { view.PlaySoundEffect(SoundEffects.KeyClick); } catch (Exception) { }
+            try { view.PlaySoundEffect((SoundEffects)0); } catch (Exception) { }
         }
         if (_tapVibration)
         {
             try
             {
-                var vibrator = (Android.OS.Vibrator?)GetSystemService(VibratorService);
+                var vibrator = (global::Android.OS.Vibrator?)GetSystemService(VibratorService);
                 if (vibrator?.HasVibrator == true)
                 {
                     if (OperatingSystem.IsAndroidVersionAtLeast(26))
-                        vibrator.Vibrate(Android.OS.VibrationEffect.CreateOneShot(12, 90));
+                        vibrator.Vibrate(global::Android.OS.VibrationEffect.CreateOneShot(12, 90));
                     else
 #pragma warning disable CA1422
                         vibrator.Vibrate(12);
