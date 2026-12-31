@@ -910,7 +910,6 @@ public sealed partial class KeyboardService : InputMethodService
         {
             try
             {
-                view.PerformHapticFeedback(global::Android.Views.HapticFeedbackConstants.KeyboardTap);
                 global::Android.OS.Vibrator? vibrator = null;
                 if (OperatingSystem.IsAndroidVersionAtLeast(31))
                 {
