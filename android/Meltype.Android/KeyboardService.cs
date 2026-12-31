@@ -888,20 +888,27 @@ public sealed partial class KeyboardService : InputMethodService
     {
         if (_tapSound)
         {
-            try { view.PlaySoundEffect((SoundEffects)0); } catch (Exception) { }
+            try
+            {
+                var audio = (global::Android.Media.AudioManager?)GetSystemService(AudioService);
+                // AudioManager.FX_KEY_CLICK
+                audio?.PlaySoundEffect((global::Android.Media.SoundEffect)5, 0.7f);
+            }
+            catch (Exception) { }
         }
         if (_tapVibration)
         {
             try
             {
+                view.PerformHapticFeedback(global::Android.Views.HapticFeedbackConstants.KeyboardTap);
                 var vibrator = (global::Android.OS.Vibrator?)GetSystemService(VibratorService);
                 if (vibrator?.HasVibrator == true)
                 {
                     if (OperatingSystem.IsAndroidVersionAtLeast(26))
-                        vibrator.Vibrate(global::Android.OS.VibrationEffect.CreateOneShot(12, 90));
+                        vibrator.Vibrate(global::Android.OS.VibrationEffect.CreateOneShot(25, 180));
                     else
 #pragma warning disable CA1422
-                        vibrator.Vibrate(12);
+                        vibrator.Vibrate(25);
 #pragma warning restore CA1422
                 }
             }
@@ -921,7 +928,7 @@ public sealed partial class KeyboardService : InputMethodService
         if (_keyPopup == null || _main == null) return;
         _hideKeyPopup ??= new Java.Lang.Runnable(() => _keyPopup?.Hide());
         _main.RemoveCallbacks(_hideKeyPopup);
-        _main.PostDelayed(_hideKeyPopup, 140);
+        _main.PostDelayed(_hideKeyPopup, 80);
     }
     private void ApplyLayoutPreference()
     {
