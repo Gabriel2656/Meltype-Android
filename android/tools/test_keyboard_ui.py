@@ -134,7 +134,17 @@ def find_editor():
 
 tap(find_editor())
 ensure_selected()
-find("content-desc", "英語専用モードに切り替える")
+# Re-selecting the IME can close the keyboard, so tap the editor again to
+# reopen it before looking for keyboard keys.
+tap(find_editor())
+time.sleep(1)
+try:
+    find("content-desc", "英語専用モードに切り替える")
+except AssertionError:
+    visible = sorted({node.get("content-desc") for node in tree().iter("node")
+                      if node.get("content-desc")})
+    raise AssertionError(
+        f"Keyboard did not open in QWERTY mode; visible content-descs: {visible}")
 tap(find("content-desc", "Shift、2回押すと大文字固定"))
 assert find("content-desc", "q").get("text") == "Q", "Shift does not update letter labels"
 tap(find("content-desc", "Shift、2回押すと大文字固定"))
