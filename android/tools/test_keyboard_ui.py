@@ -76,12 +76,27 @@ def same_method(actual):
     return normalize(actual) == normalize(method)
 
 
-for _ in range(10):
-    adb("shell", "ime", "enable", method)
-    adb("shell", "ime", "set", method)
-    if same_method(selected_method()):
-        break
-    time.sleep(.5)
+def ensure_selected():
+    # The emulator sometimes falls back to its bundled LatinIME shortly after
+    # boot or after the activity starts, so keep re-selecting Raytap until
+    # the choice is stable across two checks a second apart.
+    stable = 0
+    for _ in range(30):
+        if same_method(selected_method()):
+            stable += 1
+            if stable >= 2:
+                return
+        else:
+            stable = 0
+            adb("shell", "ime", "enable", method)
+            adb("shell", "ime", "set", method)
+        time.sleep(1)
+    actual = selected_method()
+    raise AssertionError(
+        f"Raytap is not the selected input method: expected {method}, got {actual}")
+
+
+ensure_selected()
 adb("shell", "input", "keyevent", "224")
 adb("shell", "wm", "dismiss-keyguard")
 adb("shell", "input", "keyevent", "82")
@@ -89,8 +104,7 @@ adb("shell", "am", "start", "-n", activity)
 time.sleep(2)
 capture("android-setup.png")
 find("content-desc", "Raytapのアイコン")
-actual_method = selected_method()
-assert same_method(actual_method), f"Raytap is not the selected input method: expected {method}, got {actual_method}"
+ensure_selected()
 editor_id = package + ":id/test_editor"
 
 
@@ -113,6 +127,7 @@ def find_editor():
 
 
 tap(find_editor())
+ensure_selected()
 find("content-desc", "英語専用モードに切り替える")
 tap(find("content-desc", "Shift、2回押すと大文字固定"))
 assert find("content-desc", "q").get("text") == "Q", "Shift does not update letter labels"
