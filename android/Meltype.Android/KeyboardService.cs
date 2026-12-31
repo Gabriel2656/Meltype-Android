@@ -900,7 +900,7 @@ public sealed partial class KeyboardService : InputMethodService
         {
             try
             {
-                view.PerformHapticFeedback(global::Android.Views.HapticFeedbackConstants.KeyboardTap);
+                view.PerformHapticFeedback(global::Android.Views.FeedbackConstants.KeyboardTap);
                 var vibrator = (global::Android.OS.Vibrator?)GetSystemService(VibratorService);
                 if (vibrator?.HasVibrator == true)
                 {
