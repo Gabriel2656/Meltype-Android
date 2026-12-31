@@ -46,6 +46,9 @@ public sealed partial class KeyboardService : InputMethodService
     private bool _keyPopupEnabled = true;
     private int _keyPopupSize = 72;
     private Java.Lang.Runnable? _hideKeyPopup;
+    private bool _tapSound = true;
+    private bool _tapVibration = true;
+    private int _backgroundDim = 50;
     private ShiftStateDrawable? _shiftIcon;
     private readonly KeyPressOrder _pressOrder = new();
     private Button? _mode;
@@ -196,6 +199,7 @@ public sealed partial class KeyboardService : InputMethodService
         var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _root = root;
         root.SetBackgroundColor(MobileStyle.KeyboardBackground);
+        ApplyRaytapBackground(root);
         _inputRoot = root;
         var keyboardInsets = _keyboardInsets = new KeyboardInsets();
         root.SetOnApplyWindowInsetsListener(keyboardInsets);
@@ -666,7 +670,7 @@ public sealed partial class KeyboardService : InputMethodService
             var touch = new KeyTouch(_main!, invoke, repeat, _pressOrder, ViewConfiguration.Get(this)!.ScaledTouchSlop,
                 longAction == null ? null : () => { _predictionPrefix = ""; _pendingLetterTouch = null; longAction(); _shiftState.Consume(); Status(); },
                 label.Length == 1 && label[0] is >= 'a' and <= 'z' ? CaptureLetterTouch : null, hint == null ? flickThreshold : Dp(24), longPressEnabled,
-                label.Length == 1 ? ShowKeyPopup : null, label.Length == 1 ? HideKeyPopupSoon : null);
+                label.Length > 0 ? ShowKeyPopup : null, label.Length > 0 ? HideKeyPopupSoon : null);
             _touches.Add(touch); key.SetOnTouchListener(touch);
         }
         View cell = key;
@@ -836,10 +840,62 @@ public sealed partial class KeyboardService : InputMethodService
     {
         _keyPopupEnabled = _layoutPreferences?.GetBoolean("raytap-key-popup", true) ?? true;
         _keyPopupSize = Math.Clamp(_layoutPreferences?.GetInt("raytap-key-popup-size", 72) ?? 72, 48, 96);
+        _tapSound = _layoutPreferences?.GetBoolean("raytap-tap-sound", true) ?? true;
+        _tapVibration = _layoutPreferences?.GetBoolean("raytap-tap-vibration", true) ?? true;
+        _backgroundDim = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-dim", 50) ?? 50, 0, 90);
         if (!_keyPopupEnabled) _keyPopup?.Hide();
+        if (_inputRoot != null) ApplyRaytapBackground(_inputRoot);
+    }
+    private void ApplyRaytapBackground(View root)
+    {
+        try
+        {
+            var path = Path.Combine(FilesDir!.AbsolutePath, "raytap-background.img");
+            var enabled = _layoutPreferences?.GetBoolean("raytap-background", false) ?? false;
+            if (!enabled || !File.Exists(path))
+            {
+                root.SetBackgroundColor(MobileStyle.KeyboardBackground);
+                return;
+            }
+            var options = new BitmapFactory.Options { InSampleSize = 2 };
+            var bitmap = BitmapFactory.DecodeFile(path, options);
+            if (bitmap == null) { root.SetBackgroundColor(MobileStyle.KeyboardBackground); return; }
+            var image = new Android.Graphics.Drawables.BitmapDrawable(Resources, bitmap)
+            { Gravity = GravityFlags.Fill };
+            var dim = new Android.Graphics.Drawables.ColorDrawable(
+                Color.Argb(_backgroundDim * 255 / 100, 0, 0, 0));
+            root.Background = new Android.Graphics.Drawables.LayerDrawable(
+                new Android.Graphics.Drawables.Drawable[] { image, dim });
+        }
+        catch (Exception) { root.SetBackgroundColor(MobileStyle.KeyboardBackground); }
+    }
+    private void TapFeedback(View view)
+    {
+        if (_tapSound)
+        {
+            try { view.PlaySoundEffect(SoundEffects.KeyClick); } catch (Exception) { }
+        }
+        if (_tapVibration)
+        {
+            try
+            {
+                var vibrator = (Android.OS.Vibrator?)GetSystemService(VibratorService);
+                if (vibrator?.HasVibrator == true)
+                {
+                    if (OperatingSystem.IsAndroidVersionAtLeast(26))
+                        vibrator.Vibrate(Android.OS.VibrationEffect.CreateOneShot(12, 90));
+                    else
+#pragma warning disable CA1422
+                        vibrator.Vibrate(12);
+#pragma warning restore CA1422
+                }
+            }
+            catch (Exception) { }
+        }
     }
     private void ShowKeyPopup(View view)
     {
+        TapFeedback(view);
         if (!_keyPopupEnabled || _keyPopup == null || _main == null) return;
         if (_hideKeyPopup != null) _main.RemoveCallbacks(_hideKeyPopup);
         var text = (view as Button)?.Text ?? "";
@@ -873,7 +929,7 @@ public sealed partial class KeyboardService : InputMethodService
         {
             if (key == "layout-mode") _owner.OnLayoutPreferenceChanged();
             else if (key is "kana12-english-qwerty" or "kana12-english-tenkey") _owner.OnKana12EnglishPreferenceChanged();
-            else if (key is "raytap-key-popup" or "raytap-key-popup-size") _owner.ReadKeyPopupPreferences();
+            else if (key != null && key.StartsWith("raytap-", StringComparison.Ordinal)) _owner.ReadKeyPopupPreferences();
         }
     }
 

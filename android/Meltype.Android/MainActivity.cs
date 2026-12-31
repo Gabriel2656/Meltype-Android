@@ -122,6 +122,47 @@ public sealed class MainActivity : Activity
         popupSize.SetSelection(selectedPopupSize < 0 ? 1 : selectedPopupSize);
         popupSize.ItemSelected += (_,e) => layoutPreferences.Edit()!.PutInt("raytap-key-popup-size", popupSizes[e.Position])!.Apply();
         popupRow.AddView(popupSize,new LinearLayout.LayoutParams(-2,Dp(48)));layout.AddView(popupRow);
+        var feedbackRow = new LinearLayout(this); feedbackRow.SetGravity(GravityFlags.CenterVertical);
+        var soundSwitch = new Switch(this) { Text = "タップ音", TextSize = 14, ContentDescription = "タップ音" };
+        soundSwitch.SetTextColor(MobileStyle.Ink);
+        soundSwitch.Checked = layoutPreferences.GetBoolean("raytap-tap-sound", true);
+        soundSwitch.CheckedChange += (_,e) => layoutPreferences.Edit()!.PutBoolean("raytap-tap-sound", e.IsChecked)!.Apply();
+        feedbackRow.AddView(soundSwitch, new LinearLayout.LayoutParams(0,-2,1));
+        var vibrationSwitch = new Switch(this) { Text = "タップ振動", TextSize = 14, ContentDescription = "タップ振動" };
+        vibrationSwitch.SetTextColor(MobileStyle.Ink);
+        vibrationSwitch.Checked = layoutPreferences.GetBoolean("raytap-tap-vibration", true);
+        vibrationSwitch.CheckedChange += (_,e) => layoutPreferences.Edit()!.PutBoolean("raytap-tap-vibration", e.IsChecked)!.Apply();
+        feedbackRow.AddView(vibrationSwitch, new LinearLayout.LayoutParams(0,-2,1));
+        layout.AddView(feedbackRow);
+        var backgroundRow = new LinearLayout(this); backgroundRow.SetGravity(GravityFlags.CenterVertical);
+        var backgroundButton = new Button(this) { Text = "背景画像を選ぶ", TextSize = 14, ContentDescription = "背景画像を選ぶ" };
+        MobileStyle.Button(backgroundButton);
+        backgroundButton.Click += (_,_) =>
+        {
+            var intent = new Intent(Intent.ActionOpenDocument);
+            intent.SetType("image/*");
+            intent.AddCategory(Intent.CategoryOpenable);
+            StartActivityForResult(intent, 4101);
+        };
+        backgroundRow.AddView(backgroundButton, new LinearLayout.LayoutParams(0,Dp(48),1));
+        var backgroundClear = new Button(this) { Text = "背景なし", TextSize = 14, ContentDescription = "背景画像を消す" };
+        MobileStyle.Button(backgroundClear);
+        backgroundClear.Click += (_,_) =>
+        {
+            layoutPreferences.Edit()!.PutBoolean("raytap-background", false)!.Apply();
+            Toast.MakeText(this, "背景を消しました。", ToastLength.Short)!.Show();
+        };
+        backgroundRow.AddView(backgroundClear, new LinearLayout.LayoutParams(0,Dp(48),1));
+        var dimValues = new[]{0,30,50,70};
+        var dimChoice = new Spinner(this) { ContentDescription = "背景の暗さ" };
+        var dimAdapter = new ArrayAdapter<string>(this,global::Android.Resource.Layout.SimpleSpinnerItem,new[]{"暗さ0","暗さ弱","暗さ中","暗さ強"});
+        dimAdapter.SetDropDownViewResource(global::Android.Resource.Layout.SimpleSpinnerDropDownItem);
+        dimChoice.Adapter = dimAdapter;
+        var selectedDim = Array.IndexOf(dimValues, layoutPreferences.GetInt("raytap-background-dim",50));
+        dimChoice.SetSelection(selectedDim < 0 ? 2 : selectedDim);
+        dimChoice.ItemSelected += (_,e) => layoutPreferences.Edit()!.PutInt("raytap-background-dim", dimValues[e.Position])!.Apply();
+        backgroundRow.AddView(dimChoice,new LinearLayout.LayoutParams(-2,Dp(48)));
+        layout.AddView(backgroundRow);
         Add("単語登録・辞書の取り込み", ShowDictionary);
         var themeRow = new LinearLayout(this);
         themeRow.SetGravity(GravityFlags.CenterVertical);
@@ -406,6 +447,26 @@ public sealed class MainActivity : Activity
     private TextView Label(string text, int size, Color color)
     {
         var label = new TextView(this) { Text = text, TextSize = size }; label.SetTextColor(color); return label;
+    }
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != 4101 || resultCode != Result.Ok || data?.Data == null) return;
+        try
+        {
+            using var input = ContentResolver!.OpenInputStream(data.Data)!;
+            var path = Path.Combine(FilesDir!.AbsolutePath, "raytap-background.img");
+            using (var output = File.Create(path)) input.CopyTo(output);
+            GetSharedPreferences("keyboard-layout", FileCreationMode.Private)!.Edit()!
+                .PutBoolean("raytap-background", true)!
+                .PutLong("raytap-background-stamp", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())!
+                .Apply();
+            Toast.MakeText(this, "背景を設定しました。キーボードを開き直してください。", ToastLength.Long)!.Show();
+        }
+        catch (Exception)
+        {
+            Toast.MakeText(this, "背景画像を読み込めませんでした。", ToastLength.Long)!.Show();
+        }
     }
     protected override void OnDestroy()
     {
