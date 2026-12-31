@@ -168,7 +168,7 @@ internal sealed class RaytapBackgroundDrawable(Bitmap bitmap, int dimPercent, in
         var b = Bounds;
         if (b.Width() <= 0 || b.Height() <= 0) return;
         var scale = Math.Max((float)b.Width() / bitmap.Width, (float)b.Height() / bitmap.Height)
-            * Math.Clamp(scalePercent, 30, 300) / 100f;
+            * Math.Clamp(scalePercent, 30, 600) / 100f;
         var width = bitmap.Width * scale;
         var height = bitmap.Height * scale;
         var left = b.Left + (b.Width() - width) / 2f + offsetX / 100f * b.Width();

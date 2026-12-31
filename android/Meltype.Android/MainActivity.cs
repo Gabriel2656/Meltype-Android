@@ -176,9 +176,12 @@ public sealed class MainActivity : Activity
             row.AddView(slider, new LinearLayout.LayoutParams(0,Dp(48),1));
             layout.AddView(row);
         }
-        BackgroundSlider("背景の拡大", "raytap-background-scale", 30, 300, 100);
-        BackgroundSlider("背景の横位置", "raytap-background-offset-x", -60, 60, 0);
-        BackgroundSlider("背景の縦位置", "raytap-background-offset-y", -60, 60, 0);
+        BackgroundSlider("背景の拡大", "raytap-background-scale", 30, 600, 100);
+        BackgroundSlider("背景の横位置", "raytap-background-offset-x", -150, 150, 0);
+        BackgroundSlider("背景の縦位置", "raytap-background-offset-y", -150, 150, 0);
+        var backgroundPreview = new RaytapBackgroundPreview(this, layoutPreferences);
+        layout.AddView(backgroundPreview, new LinearLayout.LayoutParams(-1, Dp(220)) { TopMargin = Dp(8) });
+        layout.AddView(Label("プレビューを指でドラッグして位置、ピンチで拡大縮小", 12, MobileStyle.Muted));
         Add("単語登録・辞書の取り込み", ShowDictionary);
         var themeRow = new LinearLayout(this);
         themeRow.SetGravity(GravityFlags.CenterVertical);
@@ -543,5 +546,110 @@ public sealed class MainActivity : Activity
             }
             catch (Exception ex) { File.WriteAllText(path, "FAIL: " + ex); }
         });
+    }
+}
+
+// Raytap: drag/pinch preview for keyboard background position and scale.
+internal sealed class RaytapBackgroundPreview : View
+{
+    private readonly ISharedPreferences _preferences;
+    private readonly ScaleGestureDetector _pinch;
+    private Bitmap? _bitmap;
+    private long _stamp;
+    private float _lastX, _lastY;
+    private bool _dragging;
+
+    public RaytapBackgroundPreview(Context context, ISharedPreferences preferences) : base(context)
+    {
+        _preferences = preferences;
+        ContentDescription = "背景プレビュー。ドラッグで位置、ピンチで拡大縮小";
+        _pinch = new ScaleGestureDetector(context, new PinchListener(this));
+    }
+
+    private sealed class PinchListener(RaytapBackgroundPreview owner)
+        : ScaleGestureDetector.SimpleOnScaleGestureListener
+    {
+        public override bool OnScale(ScaleGestureDetector detector)
+        {
+            var scale = Math.Clamp(
+                (int)Math.Round(owner._preferences.GetInt("raytap-background-scale", 100) * detector.ScaleFactor),
+                30, 600);
+            owner._preferences.Edit()!.PutInt("raytap-background-scale", scale)!.Apply();
+            owner.Invalidate();
+            return true;
+        }
+    }
+
+    private void LoadBitmap()
+    {
+        var stamp = _preferences.GetLong("raytap-background-stamp", 0);
+        if (_bitmap != null && stamp == _stamp) return;
+        _stamp = stamp;
+        try
+        {
+            var path = Path.Combine(Context!.FilesDir!.AbsolutePath, "raytap-background.img");
+            if (!File.Exists(path)) { _bitmap = null; return; }
+            var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+            BitmapFactory.DecodeFile(path, bounds);
+            var sample = 1;
+            while (bounds.OutWidth / sample > 1200 || bounds.OutHeight / sample > 1200) sample *= 2;
+            _bitmap = BitmapFactory.DecodeFile(path,
+                new BitmapFactory.Options { InSampleSize = sample });
+        }
+        catch (Exception) { _bitmap = null; }
+    }
+
+    protected override void OnDraw(Canvas canvas)
+    {
+        base.OnDraw(canvas);
+        LoadBitmap();
+        canvas.DrawColor(MobileStyle.KeyboardBackground);
+        if (_bitmap == null || Width <= 0 || Height <= 0) return;
+        var drawable = new RaytapBackgroundDrawable(_bitmap,
+            _preferences.GetInt("raytap-background-dim", 50),
+            _preferences.GetInt("raytap-background-scale", 100),
+            _preferences.GetInt("raytap-background-offset-x", 0),
+            _preferences.GetInt("raytap-background-offset-y", 0));
+        drawable.SetBounds(0, 0, Width, Height);
+        drawable.Draw(canvas);
+    }
+
+    public override bool OnTouchEvent(MotionEvent? e)
+    {
+        if (e == null) return false;
+        _pinch.OnTouchEvent(e);
+        switch (e.ActionMasked)
+        {
+            case MotionEventActions.Down:
+                _dragging = true;
+                _lastX = e.GetX(); _lastY = e.GetY();
+                Parent?.RequestDisallowInterceptTouchEvent(true);
+                return true;
+            case MotionEventActions.Move:
+                if (_dragging && e.PointerCount == 1 && Width > 0 && Height > 0)
+                {
+                    var dx = (int)Math.Round((e.GetX() - _lastX) / Width * 100);
+                    var dy = (int)Math.Round((e.GetY() - _lastY) / Height * 100);
+                    if (dx != 0 || dy != 0)
+                    {
+                        var x = Math.Clamp(_preferences.GetInt("raytap-background-offset-x", 0) + dx, -150, 150);
+                        var y = Math.Clamp(_preferences.GetInt("raytap-background-offset-y", 0) + dy, -150, 150);
+                        _preferences.Edit()!
+                            .PutInt("raytap-background-offset-x", x)!
+                            .PutInt("raytap-background-offset-y", y)!
+                            .Apply();
+                        _lastX = e.GetX(); _lastY = e.GetY();
+                        Invalidate();
+                    }
+                }
+                return true;
+            case MotionEventActions.Up:
+            case MotionEventActions.Cancel:
+                _dragging = false;
+                Parent?.RequestDisallowInterceptTouchEvent(false);
+                return true;
+            default:
+                return true;
+        }
     }
 }

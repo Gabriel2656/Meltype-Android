@@ -846,9 +846,9 @@ public sealed partial class KeyboardService : InputMethodService
         _tapSound = _layoutPreferences?.GetBoolean("raytap-tap-sound", true) ?? true;
         _tapVibration = _layoutPreferences?.GetBoolean("raytap-tap-vibration", true) ?? true;
         _backgroundDim = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-dim", 50) ?? 50, 0, 90);
-        _backgroundScale = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-scale", 100) ?? 100, 30, 300);
-        _backgroundOffsetX = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-offset-x", 0) ?? 0, -60, 60);
-        _backgroundOffsetY = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-offset-y", 0) ?? 0, -60, 60);
+        _backgroundScale = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-scale", 100) ?? 100, 30, 600);
+        _backgroundOffsetX = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-offset-x", 0) ?? 0, -150, 150);
+        _backgroundOffsetY = Math.Clamp(_layoutPreferences?.GetInt("raytap-background-offset-y", 0) ?? 0, -150, 150);
         if (!_keyPopupEnabled) _keyPopup?.Hide();
         if (_inputRoot != null)
         {
@@ -869,7 +869,11 @@ public sealed partial class KeyboardService : InputMethodService
                 _candidateScroll?.SetBackgroundColor(MobileStyle.CandidateBackground);
                 return;
             }
-            var options = new BitmapFactory.Options { InSampleSize = 2 };
+            var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+            BitmapFactory.DecodeFile(path, bounds);
+            var sample = 1;
+            while (bounds.OutWidth / sample > 1600 || bounds.OutHeight / sample > 1600) sample *= 2;
+            var options = new BitmapFactory.Options { InSampleSize = sample };
             var bitmap = BitmapFactory.DecodeFile(path, options);
             if (bitmap == null)
             {
