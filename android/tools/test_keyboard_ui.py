@@ -60,8 +60,28 @@ methods = [line.strip() for line in adb("shell", "ime", "list", "-a", "-s").spli
 method = next((line for line in methods if line.startswith(package + "/")), None)
 assert method, f"Installed Raytap IME is missing: {methods}"
 adb("shell", "am", "force-stop", package)
-adb("shell", "ime", "enable", method)
-adb("shell", "ime", "set", method)
+
+
+def selected_method():
+    return adb("shell", "settings", "get", "secure", "default_input_method")
+
+
+def same_method(actual):
+    # ime list and the secure setting may flatten the component differently
+    # (for example with or without a leading dot before the class name).
+    def normalize(value):
+        pkg, _, cls = value.partition("/")
+        return pkg, cls.lstrip(".")
+
+    return normalize(actual) == normalize(method)
+
+
+for _ in range(10):
+    adb("shell", "ime", "enable", method)
+    adb("shell", "ime", "set", method)
+    if same_method(selected_method()):
+        break
+    time.sleep(.5)
 adb("shell", "input", "keyevent", "224")
 adb("shell", "wm", "dismiss-keyguard")
 adb("shell", "input", "keyevent", "82")
@@ -69,7 +89,8 @@ adb("shell", "am", "start", "-n", activity)
 time.sleep(2)
 capture("android-setup.png")
 find("content-desc", "Raytapのアイコン")
-assert adb("shell", "settings", "get", "secure", "default_input_method") == method, "Raytap is not the selected input method"
+actual_method = selected_method()
+assert same_method(actual_method), f"Raytap is not the selected input method: expected {method}, got {actual_method}"
 editor_id = package + ":id/test_editor"
 tap(find("resource-id", editor_id))
 find("content-desc", "英語専用モードに切り替える")
