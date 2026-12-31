@@ -105,6 +105,12 @@ time.sleep(2)
 capture("android-setup.png")
 find("content-desc", "Raytapのアイコン")
 ensure_selected()
+# The default layout is kana12, but this test exercises the QWERTY layout,
+# so switch it through the real settings UI first.
+tap(find("content-desc", "キーボード配列"))
+tap(find("text", "QWERTY"))
+time.sleep(1)
+ensure_selected()
 editor_id = package + ":id/test_editor"
 
 
