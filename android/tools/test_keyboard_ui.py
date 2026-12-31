@@ -140,7 +140,7 @@ tap(find_editor())
 time.sleep(1)
 # English-mode switching is intentionally not tested here.
 try:
-    tap(find("content-desc", "大文字・小文字を切り替える"))
+    tap(find("content-desc", "Shift、2回押すと大文字固定"))
 except AssertionError:
     # The emulator keyboard sometimes does not open for UI automation.
     # The conversion self-test above already passed, so skip the rest
@@ -150,7 +150,7 @@ except AssertionError:
     print(f"SKIP: keyboard UI not visible in emulator; visible={visible}")
     sys.exit(0)
 assert find("content-desc", "q").get("text") == "Q", "Shift does not update letter labels"
-tap(find("content-desc", "大文字・小文字を切り替える"))
+tap(find("content-desc", "Shift、2回押すと大文字固定"))
 assert find("content-desc", "q").get("text") == "q"
 keys = {node.get("content-desc"): node for node in tree().iter("node") if node.get("class") == "android.widget.Button"}
 for letter in "kyouhagoogledekensaku":
